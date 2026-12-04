@@ -8,7 +8,7 @@ import {
   resource,
   signal,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import { AuthStore } from '../../core/auth.store';
 import { errorMessage } from '../../core/api-error';
@@ -46,6 +46,7 @@ export default class BugDetailPage {
   private readonly api = inject(UserFeedbackApi);
   private readonly feedback = inject(FeedbackService);
   private readonly bugCount = inject(BugCountStore);
+  private readonly router = inject(Router);
   protected readonly auth = inject(AuthStore);
 
   /** The `:id` of the route. */
@@ -101,6 +102,33 @@ export default class BugDetailPage {
       this.feedback.toast('Saved');
       this.bug.reload();
       void this.bugCount.refresh();
+    } catch (error) {
+      this.feedback.toast(errorMessage(error), 'error');
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  protected async remove(): Promise<void> {
+    const bug = this.bug.value();
+    if (!bug) {
+      return;
+    }
+    const confirmed = await this.feedback.confirm({
+      title: 'Delete this bug report?',
+      message: `“${bug.title}” is deleted for good, with its screenshot and its note.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!confirmed) {
+      return;
+    }
+    this.saving.set(true);
+    try {
+      await this.api.deleteReport(bug.id);
+      this.feedback.toast('Bug report deleted.');
+      void this.bugCount.refresh();
+      void this.router.navigate(['/bugs']);
     } catch (error) {
       this.feedback.toast(errorMessage(error), 'error');
     } finally {

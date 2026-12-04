@@ -20,6 +20,16 @@
           <nc-short-id class="text-meta text-ink-3" [id]="bug.id" />
           <span class="nc-chip nc-chip-quiet">{{ categoryLabels[bug.category] }}</span>
           <span [class]="bugStatusChip(bug.status)">{{ statusLabels[bug.status] }}</span>
+          @if (auth.isAdmin()) {
+            <button
+              type="button"
+              class="nc-button nc-button-danger nc-button-sm ml-auto"
+              [disabled]="saving()"
+              (click)="remove()"
+            >
+              <nc-icon name="trash" [size]="12" /> Delete
+            </button>
+          }
         </p>
         <h2 class="mt-0.75 font-ui text-title wrap-anywhere text-ink">{{ bug.title }}</h2>
         <p class="mt-0.5 text-meta text-ink-3">

@@ -65,6 +65,11 @@ export class UserFeedbackApi {
     return toBugDetail(await this.api.put<AdminReportDetail>(`/admin/reports/${id}`, update));
   }
 
+  /** Deletes a rating or a bug report for good. */
+  deleteReport(id: string): Promise<void> {
+    return this.api.delete(`/admin/reports/${id}`);
+  }
+
   screenshot(id: string): Promise<Blob> {
     return this.api.getBlob(`/admin/reports/${id}/screenshot`);
   }

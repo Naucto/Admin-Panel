@@ -200,6 +200,17 @@
     [hint]="dayTime(rating.createdAt) + ' UTC · ' + originLabels[rating.origin]"
   >
     <nc-short-id actions class="text-meta text-ink-3" [id]="rating.id" />
+    @if (auth.isAdmin()) {
+      <button
+        actions
+        type="button"
+        class="nc-button nc-button-danger nc-button-sm"
+        [disabled]="deleting()"
+        (click)="remove(rating)"
+      >
+        <nc-icon name="trash" [size]="12" /> Delete
+      </button>
+    }
     <button
       actions
       type="button"

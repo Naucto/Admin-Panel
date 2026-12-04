@@ -1,10 +1,11 @@
-import { signal } from '@angular/core';
+import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 
 import { AuthStore } from '../../core/auth.store';
 import type { BugDetail } from '../../core/types';
 import { UserFeedbackApi } from '../../core/user-feedback.api';
+import { FeedbackService } from '../../ui/feedback.service';
 import BugDetailPage from './bug-detail.page';
 
 const BUG = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
@@ -44,21 +45,26 @@ describe('the page of a bug report', () => {
   const screenshot = vi.fn<UserFeedbackApi['screenshot']>();
   const createObjectURL = vi.fn<(blob: Blob) => string>();
   const revokeObjectURL = vi.fn<(url: string) => void>();
+  const deleteReport = vi.fn<UserFeedbackApi['deleteReport']>();
 
   beforeEach(() => {
     screenshot.mockReset().mockResolvedValue(new Blob(['shot'], { type: 'image/png' }));
     createObjectURL.mockReset().mockImplementation((blob) => `blob:${blob.type}`);
     revokeObjectURL.mockReset();
+    deleteReport.mockReset().mockResolvedValue();
     // jsdom has neither.
     Object.assign(URL, { createObjectURL, revokeObjectURL });
   });
 
-  async function render(bug: BugDetail): Promise<HTMLElement> {
+  async function render(bug: BugDetail, isAdmin = false): Promise<HTMLElement> {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
-        { provide: UserFeedbackApi, useValue: { bug: () => Promise.resolve(bug), screenshot } },
-        { provide: AuthStore, useValue: { isAdmin: signal(false) } },
+        {
+          provide: UserFeedbackApi,
+          useValue: { bug: () => Promise.resolve(bug), screenshot, deleteReport },
+        },
+        { provide: AuthStore, useValue: { isAdmin: signal(isAdmin) } },
       ],
     });
     const fixture = TestBed.createComponent(BugDetailPage);
@@ -75,6 +81,40 @@ describe('the page of a bug report', () => {
 
     TestBed.resetTestingModule();
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:image/png');
+  });
+
+  const deleteButton = (host: HTMLElement): HTMLButtonElement | undefined =>
+    [...host.querySelectorAll('button')].find((button) => button.textContent.includes('Delete'));
+
+  it('offers a viewer no way to delete the report', async () => {
+    const host = await render(bugOf());
+
+    expect(deleteButton(host)).toBeUndefined();
+  });
+
+  it('deletes the report for an admin who confirms, then goes back to the list', async () => {
+    const host = await render(bugOf(), true);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const feedback = TestBed.inject(FeedbackService);
+
+    deleteButton(host)?.click();
+    expect(deleteReport).not.toHaveBeenCalled();
+    feedback.answer(true);
+    await TestBed.inject(ApplicationRef).whenStable();
+    await Promise.resolve();
+
+    expect(deleteReport).toHaveBeenCalledWith(BUG);
+    expect(navigate).toHaveBeenCalledWith(['/bugs']);
+  });
+
+  it('keeps the report when the admin backs out', async () => {
+    const host = await render(bugOf(), true);
+
+    deleteButton(host)?.click();
+    TestBed.inject(FeedbackService).answer(false);
+    await Promise.resolve();
+
+    expect(deleteReport).not.toHaveBeenCalled();
   });
 
   it('asks for no screenshot for a report that carried none', async () => {

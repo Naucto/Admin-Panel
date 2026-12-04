@@ -9,6 +9,8 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { errorMessage } from '../../core/api-error';
+import { AuthStore } from '../../core/auth.store';
 import { ratingTrendChart, scoreDistributionChart } from '../../charts/options';
 import type { ChartInk } from '../../charts/palette';
 import { dayTime, longDay, utcDay } from '../../core/dates';
@@ -28,6 +30,7 @@ import type { ReportRole, Rating } from '../../core/types';
 import { UserFeedbackApi } from '../../core/user-feedback.api';
 import { AccountCellComponent } from '../../ui/account-cell.component';
 import { ChartDirective } from '../../ui/chart.directive';
+import { FeedbackService } from '../../ui/feedback.service';
 import { IconComponent } from '../../ui/icon.component';
 import { PanelComponent } from '../../ui/panel.component';
 import { panelError, panelState } from '../../ui/panel-state';
@@ -57,6 +60,8 @@ const PAGE_SIZE = 20;
 })
 export default class RatingsPage {
   private readonly api = inject(UserFeedbackApi);
+  private readonly feedback = inject(FeedbackService);
+  protected readonly auth = inject(AuthStore);
   protected readonly filters = inject(FiltersStore);
 
   protected readonly summary = resource({
@@ -122,6 +127,33 @@ export default class RatingsPage {
 
   protected toggle(rating: Rating): void {
     this.selected.set(this.selected()?.id === rating.id ? null : rating);
+  }
+
+  protected readonly deleting = signal(false);
+
+  protected async remove(rating: Rating): Promise<void> {
+    const confirmed = await this.feedback.confirm({
+      title: 'Delete this rating?',
+      message:
+        'It is deleted for good and leaves the average and the scores. A bug report opened from it stays.',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!confirmed) {
+      return;
+    }
+    this.deleting.set(true);
+    try {
+      await this.api.deleteReport(rating.id);
+      this.feedback.toast('Rating deleted.');
+      this.selected.set(null);
+      this.ratings.reload();
+      this.summary.reload();
+    } catch (error) {
+      this.feedback.toast(errorMessage(error), 'error');
+    } finally {
+      this.deleting.set(false);
+    }
   }
 
   protected day(iso: string): string {
