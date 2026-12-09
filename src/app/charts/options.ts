@@ -2,9 +2,17 @@ import type { EChartsCoreOption } from 'echarts/core';
 
 import { periodLabel } from '../core/dates';
 import { instantLabel } from '../core/instants';
-import { formatCount, formatMetric, metricLabel } from '../core/metric-catalog';
+import {
+  FIRST_ACTION_LABELS,
+  formatCount,
+  formatDuration,
+  formatMetric,
+  metricLabel,
+} from '../core/metric-catalog';
 import { type ScoreTone, scoreTone } from '../core/support-format';
 import type {
+  FirstAction,
+  FirstActionKind,
   Funnel,
   Grain,
   Marker,
@@ -327,6 +335,89 @@ export function funnelChart(funnel: Funnel, ink: ChartInk = readInk()): EChartsC
         },
       },
     ],
+  };
+}
+
+const FIRST_ACTION_COLOURS: Record<FirstActionKind, string> = {
+  PLAY: SERIES_COLOURS[3],
+  SIGNUP: SERIES_COLOURS[0],
+  PROJECT_CREATED: SERIES_COLOURS[1],
+  COMMENT: SERIES_COLOURS[5],
+  LIKE: SERIES_COLOURS[2],
+};
+
+/**
+ * How long after their first visit browsers did their first action, as bars of growing spans
+ * stacked by what that action was. A kind that was nobody's first action is left out.
+ */
+export function firstActionChart(value: FirstAction, ink: ChartInk = readInk()): EChartsCoreOption {
+  const edges = value.bucketEdges;
+  const spans = [...edges, null].map((end, index) => {
+    const start = edges[index - 1];
+    if (end === null) {
+      return { axis: 'later', full: `${formatDuration(start ?? 0)} or more` };
+    }
+    return {
+      axis: `<${formatDuration(end)}`,
+      full:
+        start === undefined
+          ? `Under ${formatDuration(end)}`
+          : `${formatDuration(start)} to ${formatDuration(end)}`,
+    };
+  });
+  const kinds = value.kinds.filter((kind) => kind.firstByBucket.some((count) => count > 0));
+  return {
+    grid: { left: 8, right: 8, top: 36, bottom: 4, containLabel: true },
+    legend: { top: 0, left: 0 },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter: (params: TooltipParam[]) => {
+        const index = params[0]?.dataIndex ?? 0;
+        const sum = kinds.reduce((total, kind) => total + (kind.firstByBucket[index] ?? 0), 0);
+        const rows = params
+          .filter((param) => param.value)
+          .map(
+            (param) =>
+              `<div style="display:flex;gap:10px;justify-content:space-between;align-items:center">` +
+              `<span><span style="display:inline-block;width:8px;height:8px;background:${param.color};margin-right:6px"></span>` +
+              `${escape(param.seriesName)}</span><b>${formatCount(param.value ?? 0)}</b></div>`,
+          );
+        const share = value.acted ? Math.round((sum / value.acted) * 100) : 0;
+        return (
+          `<div style="opacity:.7;margin-bottom:4px">${escape(spans[index]?.full ?? '')}</div>` +
+          `${rows.join('')}<div style="opacity:.7;margin-top:4px">${share}% of first actions</div>`
+        );
+      },
+    },
+    xAxis: { type: 'category', data: spans.map((span) => span.axis) },
+    yAxis: { type: 'value', minInterval: 1 },
+    series: kinds.map((kind, index) => ({
+      name: FIRST_ACTION_LABELS[kind.kind],
+      type: 'bar',
+      stack: 'first',
+      barMaxWidth: 44,
+      data: kind.firstByBucket,
+      itemStyle: { color: FIRST_ACTION_COLOURS[kind.kind] },
+      emphasis: { focus: 'series' },
+      label:
+        index === kinds.length - 1
+          ? {
+              show: true,
+              position: 'top',
+              fontFamily: CHART_FONT_MONO,
+              fontSize: 10,
+              color: ink.ink2,
+              formatter: ({ dataIndex }: { dataIndex: number }) => {
+                const sum = kinds.reduce(
+                  (total, one) => total + (one.firstByBucket[dataIndex] ?? 0),
+                  0,
+                );
+                return sum ? formatCount(sum, true) : '';
+              },
+            }
+          : undefined,
+    })),
   };
 }
 

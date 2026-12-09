@@ -8,12 +8,18 @@ import {
 } from '@angular/core';
 
 import { combine } from '../../charts/derived';
-import { retentionChart, trendChart } from '../../charts/options';
+import { firstActionChart, retentionChart, trendChart } from '../../charts/options';
 import { type ChartInk, SERIES_COLOURS } from '../../charts/palette';
 import { shapeOf, total } from '../../charts/series-data';
 import { AnalyticsApi } from '../../core/analytics.api';
 import { FiltersStore } from '../../core/filters.store';
-import { DIMENSION_LABELS, formatMetric } from '../../core/metric-catalog';
+import {
+  DIMENSION_LABELS,
+  FIRST_ACTION_LABELS,
+  formatCount,
+  formatDuration,
+  formatMetric,
+} from '../../core/metric-catalog';
 import type { RetentionKind, Series } from '../../core/types';
 import { BreakdownViewComponent } from '../../ui/breakdown-view.component';
 import { ChartDirective } from '../../ui/chart.directive';
@@ -79,6 +85,11 @@ export default class AudiencePage {
   protected readonly pages = resource({
     params: () => this.filters.range(),
     loader: ({ params }) => this.api.breakdown('pageviews', 'route', params),
+  });
+
+  protected readonly firstAction = resource({
+    params: () => this.filters.range(),
+    loader: ({ params }) => this.api.firstAction(params),
   });
 
   protected readonly retentionKind = signal<RetentionKind>('VISITOR');
@@ -187,6 +198,30 @@ export default class AudiencePage {
   protected readonly pagesState = computed(() =>
     panelState(this.pages, (value) => value.values.every((item) => item.value === 0)),
   );
+
+  protected readonly firstActionState = computed(() =>
+    panelState(this.firstAction, (value) => value.acted === 0),
+  );
+  protected readonly firstActionOption = computed(() => {
+    const value = this.firstAction.value();
+    return value ? (ink: ChartInk) => firstActionChart(value, ink) : null;
+  });
+  protected readonly firstActionTotals = computed(() => {
+    const value = this.firstAction.value();
+    if (!value || value.medianSeconds === null) {
+      return null;
+    }
+    return {
+      median: formatDuration(value.medianSeconds),
+      acted: formatCount(value.acted),
+      share: Math.round((value.acted / value.arrived) * 100),
+      kinds: value.kinds.map((kind) => ({
+        label: FIRST_ACTION_LABELS[kind.kind],
+        visitors: formatCount(kind.visitors),
+        median: kind.medianSeconds === null ? null : formatDuration(kind.medianSeconds),
+      })),
+    };
+  });
 
   protected readonly retentionState = computed(() =>
     panelState(this.retention, (value) => value.cohorts.every((cohort) => cohort.size === 0)),

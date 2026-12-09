@@ -138,6 +138,25 @@ export interface Funnel {
   steps: { step: FunnelStepName; count: number }[];
 }
 
+export type FirstActionKind = 'PLAY' | 'SIGNUP' | 'PROJECT_CREATED' | 'COMMENT' | 'LIKE';
+
+export interface FirstAction {
+  from: string;
+  to: string;
+  population: string;
+  arrived: number;
+  acted: number;
+  medianSeconds: number | null;
+  /** Seconds where one bucket ends and the next starts: one more bucket than edges. */
+  bucketEdges: number[];
+  kinds: {
+    kind: FirstActionKind;
+    visitors: number;
+    medianSeconds: number | null;
+    firstByBucket: number[];
+  }[];
+}
+
 export type GameSort = 'plays' | 'playtime_ms' | 'players' | 'mp_sessions';
 
 export interface GameStats {

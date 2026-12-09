@@ -1,3 +1,5 @@
+import type { FirstActionKind } from './types';
+
 export type MetricUnit = 'count' | 'durationMs' | 'durationSeconds' | 'minutes' | 'percent';
 
 export interface MetricLabel {
@@ -58,6 +60,14 @@ export const DIMENSION_LABELS: Record<string, string> = {
   release: 'Game',
   state: 'Activity',
   hour: 'Hour (UTC)',
+};
+
+export const FIRST_ACTION_LABELS: Record<FirstActionKind, string> = {
+  PLAY: 'Played a game',
+  SIGNUP: 'Signed up',
+  PROJECT_CREATED: 'Created a project',
+  COMMENT: 'Commented',
+  LIKE: 'Liked a game',
 };
 
 export function metricLabel(metric: string): string {

@@ -74,6 +74,48 @@
   </nc-panel>
 </div>
 
+<nc-panel
+  class="mt-2"
+  heading="Time to first action"
+  hint="From a browser's first visit to the first time it played, signed up, created a project, commented or liked"
+  [state]="firstActionState()"
+  [error]="panelError(firstAction)"
+  emptyIcon="clock"
+  emptyTitle="No first action in this range yet"
+  emptyHint="Follows consenting browsers first seen in the range, over at most 90 days."
+  (retry)="firstAction.reload()"
+>
+  @if (firstActionTotals(); as totals) {
+    <div actions class="flex gap-2 text-right">
+      <div>
+        <p class="label">Median</p>
+        <p class="font-mono text-ui text-gold-ink">{{ totals.median }}</p>
+      </div>
+      <div>
+        <p class="label">Acted</p>
+        <p class="font-mono text-ui text-sky-ink">
+          {{ totals.acted }}
+          <span class="text-ink-3">{{ totals.share }}%</span>
+        </p>
+      </div>
+    </div>
+  }
+  <div class="h-[260px]" [ncChart]="firstActionOption()"></div>
+  @if (firstActionTotals(); as totals) {
+    <div class="mt-1.5 grid grid-cols-2 gap-1.5 md:grid-cols-5">
+      @for (kind of totals.kinds; track kind.label) {
+        <div>
+          <p class="label">{{ kind.label }}</p>
+          <p class="mt-0.25 font-mono text-ui text-ink">{{ kind.visitors }}</p>
+          <p class="text-micro text-ink-4">
+            {{ kind.median === null ? 'nobody yet' : 'median ' + kind.median }}
+          </p>
+        </div>
+      }
+    </div>
+  }
+</nc-panel>
+
 <div class="mt-2 grid gap-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
   <nc-panel
     heading="Retention"

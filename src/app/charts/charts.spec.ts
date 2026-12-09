@@ -1,6 +1,7 @@
 import type { Point, Series } from '../core/types';
 import { combine } from './derived';
 import {
+  firstActionChart,
   funnelChart,
   ratingTrendChart,
   retentionChart,
@@ -128,6 +129,32 @@ describe('funnelChart', () => {
     ) as { yAxis: { data: string[] } };
 
     expect(option.yAxis.data).toEqual(['Played a game', 'Visited']);
+  });
+});
+
+describe('firstActionChart', () => {
+  it('names each span of time and leaves out a kind that nobody did first', () => {
+    const option = firstActionChart(
+      {
+        from: '2026-10-01',
+        to: '2026-10-08',
+        population: '',
+        arrived: 9,
+        acted: 4,
+        medianSeconds: 40,
+        bucketEdges: [10, 60, 3600],
+        kinds: [
+          { kind: 'PLAY', visitors: 3, medianSeconds: 30, firstByBucket: [1, 2, 0, 0] },
+          { kind: 'SIGNUP', visitors: 2, medianSeconds: 90, firstByBucket: [0, 0, 1, 0] },
+          { kind: 'LIKE', visitors: 1, medianSeconds: 500, firstByBucket: [0, 0, 0, 0] },
+        ],
+      },
+      INK,
+    ) as { xAxis: { data: string[] }; series: { name: string; data: number[] }[] };
+
+    expect(option.xAxis.data).toEqual(['<10 s', '<1 min', '<1 h', 'later']);
+    expect(option.series.map((series) => series.name)).toEqual(['Played a game', 'Signed up']);
+    expect(option.series[0]?.data).toEqual([1, 2, 0, 0]);
   });
 });
 
