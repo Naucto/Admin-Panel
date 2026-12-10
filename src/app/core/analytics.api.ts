@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { ApiService } from './api.service';
 import type {
   Breakdown,
+  DropOff,
   FirstAction,
   Funnel,
   Games,
@@ -76,6 +77,10 @@ export class AnalyticsApi {
 
   funnel(range: DayRange): Promise<Funnel> {
     return this.api.get('/admin/analytics/funnel', { ...range });
+  }
+
+  dropOff(range: DayRange): Promise<DropOff> {
+    return this.api.get('/admin/analytics/drop-off', { ...range });
   }
 
   firstAction(range: DayRange): Promise<FirstAction> {

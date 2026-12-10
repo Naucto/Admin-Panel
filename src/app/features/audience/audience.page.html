@@ -116,6 +116,91 @@
   }
 </nc-panel>
 
+@if (dropOff.error()) {
+  <nc-panel
+    class="mt-2"
+    state="error"
+    [error]="panelError(dropOff)"
+    [minHeight]="100"
+    (retry)="dropOff.reload()"
+  />
+} @else if (dropOffTiles(); as tile) {
+  <div class="mt-2 grid grid-cols-2 gap-1.5 xl:grid-cols-4">
+    <nc-stat-tile
+      label="Newcomers"
+      [value]="tile.arrived"
+      [display]="tile.arrivedDisplay"
+      note="Consenting browsers first seen in the range"
+    />
+    <nc-stat-tile
+      label="Gave up"
+      [value]="tile.gone"
+      [display]="tile.goneDisplay"
+      [note]="tile.goneNote"
+    />
+    <nc-stat-tile
+      label="One visit only"
+      [value]="tile.oneVisit"
+      [display]="tile.oneVisitDisplay"
+      [note]="tile.oneVisitNote"
+    />
+    <nc-stat-tile
+      label="Median stay"
+      [value]="tile.median"
+      [display]="tile.medianDisplay"
+      note="First to last sighting of those who left"
+    />
+  </div>
+} @else {
+  <div class="mt-2 grid grid-cols-2 gap-1.5 xl:grid-cols-4">
+    @for (slot of [1, 2, 3, 4]; track slot) {
+      <div class="nc-card nc-skeleton h-[96px]"></div>
+    }
+  </div>
+}
+
+<nc-panel
+  class="mt-2"
+  heading="When they gave up"
+  hint="How long those who left were around, from their first sighting to their last, by the furthest they got"
+  [state]="dropOffLeftState()"
+  [error]="panelError(dropOff)"
+  emptyIcon="hourglass"
+  emptyTitle="Nobody has left yet"
+  [emptyHint]="dropOffHint()"
+  (retry)="dropOff.reload()"
+>
+  <div class="h-[300px]" [ncChart]="dropOffWhen()"></div>
+</nc-panel>
+
+<div class="mt-2 grid gap-2 xl:grid-cols-2">
+  <nc-panel
+    heading="Where they stopped"
+    hint="Newcomers by the furthest they got, and how many of each gave up there"
+    [state]="dropOffStagesState()"
+    [error]="panelError(dropOff)"
+    emptyIcon="users"
+    emptyTitle="No new visitor in this range"
+    emptyHint="Follows consenting browsers first seen in the range, over at most 90 days."
+    (retry)="dropOff.reload()"
+  >
+    <div class="h-[280px]" [ncChart]="dropOffStages()"></div>
+  </nc-panel>
+
+  <nc-panel
+    heading="Last page before leaving"
+    hint="The page those who left had opened last"
+    [state]="dropOffLeftState()"
+    [error]="panelError(dropOff)"
+    emptyIcon="file"
+    emptyTitle="Nobody has left yet"
+    [emptyHint]="dropOffHint()"
+    (retry)="dropOff.reload()"
+  >
+    <div class="h-[280px]" [ncChart]="dropOffLastPages()"></div>
+  </nc-panel>
+</div>
+
 <div class="mt-2 grid gap-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
   <nc-panel
     heading="Retention"

@@ -1,6 +1,8 @@
-import type { Point, Series } from '../core/types';
+import type { DropOff, Point, Series } from '../core/types';
 import { combine } from './derived';
 import {
+  dropOffChart,
+  dropOffStagesChart,
   firstActionChart,
   funnelChart,
   ratingTrendChart,
@@ -155,6 +157,55 @@ describe('firstActionChart', () => {
     expect(option.xAxis.data).toEqual(['<10 s', '<1 min', '<1 h', 'later']);
     expect(option.series.map((series) => series.name)).toEqual(['Played a game', 'Signed up']);
     expect(option.series[0]?.data).toEqual([1, 2, 0, 0]);
+  });
+});
+
+describe('drop-off charts', () => {
+  const stage = (
+    name: DropOff['stages'][number]['stage'],
+    arrived: number,
+    left: number,
+    leftByBucket: number[],
+  ): DropOff['stages'][number] => ({ stage: name, arrived, left, medianSeconds: 30, leftByBucket });
+  const value: DropOff = {
+    from: '2026-10-01',
+    to: '2026-10-08',
+    population: '',
+    inactiveDays: 7,
+    arrived: 10,
+    left: 5,
+    leftAfterOneVisit: 4,
+    medianSeconds: 30,
+    bucketEdges: [60, 86_400, 604_800],
+    stages: [
+      stage('ONE_PAGE', 4, 4, [4, 0, 0, 0]),
+      stage('PLAYED', 6, 1, [0, 0, 1, 0]),
+      stage('CREATED', 0, 0, [0, 0, 0, 0]),
+    ],
+    lastPages: [],
+  };
+
+  it('counts a week in days and leaves out a stage nobody left at', () => {
+    const option = dropOffChart(value, INK) as {
+      xAxis: { data: string[] };
+      series: { name: string }[];
+    };
+
+    expect(option.xAxis.data).toEqual(['<1 min', '<24 h', '<7 d', 'later']);
+    expect(option.series.map((series) => series.name)).toEqual(['Saw one page', 'Played a game']);
+  });
+
+  it('splits each stage between those gone and those still around, the first stage on top', () => {
+    const option = dropOffStagesChart(value, INK) as {
+      yAxis: { data: string[] };
+      series: { data: number[] }[];
+    };
+
+    expect(option.yAxis.data).toEqual(['Created a project', 'Played a game', 'Saw one page']);
+    expect(option.series.map((series) => series.data)).toEqual([
+      [0, 1, 4],
+      [0, 5, 0],
+    ]);
   });
 });
 

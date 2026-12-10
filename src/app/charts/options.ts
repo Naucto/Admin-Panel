@@ -3,6 +3,7 @@ import type { EChartsCoreOption } from 'echarts/core';
 import { periodLabel } from '../core/dates';
 import { instantLabel } from '../core/instants';
 import {
+  DROP_OFF_STAGE_LABELS,
   FIRST_ACTION_LABELS,
   formatCount,
   formatDuration,
@@ -11,6 +12,8 @@ import {
 } from '../core/metric-catalog';
 import { type ScoreTone, scoreTone } from '../core/support-format';
 import type {
+  DropOff,
+  DropOffStage,
   FirstAction,
   FirstActionKind,
   Funnel,
@@ -346,26 +349,40 @@ const FIRST_ACTION_COLOURS: Record<FirstActionKind, string> = {
   LIKE: SERIES_COLOURS[2],
 };
 
+interface SpanRow {
+  name: string;
+  colour: string;
+  /** One count per span: one more than there are edges. */
+  counts: number[];
+}
+
+/** A span's end as an axis reads it: 45 s, 15 min, 24 h, then whole days. */
+const spanEnd = (seconds: number): string =>
+  seconds >= 172_800 ? `${formatCount(seconds / 86_400)} d` : formatDuration(seconds);
+
 /**
- * How long after their first visit browsers did their first action, as bars of growing spans
- * stacked by what that action was. A kind that was nobody's first action is left out.
+ * Counts over spans of time that grow from seconds to days, as bars stacked by row. A row that
+ * counted nothing is left out, and each bar is topped with its total.
  */
-export function firstActionChart(value: FirstAction, ink: ChartInk = readInk()): EChartsCoreOption {
-  const edges = value.bucketEdges;
+function stackedSpans(
+  edges: number[],
+  given: SpanRow[],
+  whole: { count: number; noun: string },
+  ink: ChartInk,
+): EChartsCoreOption {
   const spans = [...edges, null].map((end, index) => {
     const start = edges[index - 1];
     if (end === null) {
-      return { axis: 'later', full: `${formatDuration(start ?? 0)} or more` };
+      return { axis: 'later', full: `${spanEnd(start ?? 0)} or more` };
     }
     return {
-      axis: `<${formatDuration(end)}`,
-      full:
-        start === undefined
-          ? `Under ${formatDuration(end)}`
-          : `${formatDuration(start)} to ${formatDuration(end)}`,
+      axis: `<${spanEnd(end)}`,
+      full: start === undefined ? `Under ${spanEnd(end)}` : `${spanEnd(start)} to ${spanEnd(end)}`,
     };
   });
-  const kinds = value.kinds.filter((kind) => kind.firstByBucket.some((count) => count > 0));
+  const rows = given.filter((row) => row.counts.some((count) => count > 0));
+  const sumAt = (index: number): number =>
+    rows.reduce((total, row) => total + (row.counts[index] ?? 0), 0);
   return {
     grid: { left: 8, right: 8, top: 36, bottom: 4, containLabel: true },
     legend: { top: 0, left: 0 },
@@ -374,8 +391,7 @@ export function firstActionChart(value: FirstAction, ink: ChartInk = readInk()):
       axisPointer: { type: 'shadow' },
       formatter: (params: TooltipParam[]) => {
         const index = params[0]?.dataIndex ?? 0;
-        const sum = kinds.reduce((total, kind) => total + (kind.firstByBucket[index] ?? 0), 0);
-        const rows = params
+        const lines = params
           .filter((param) => param.value)
           .map(
             (param) =>
@@ -383,41 +399,141 @@ export function firstActionChart(value: FirstAction, ink: ChartInk = readInk()):
               `<span><span style="display:inline-block;width:8px;height:8px;background:${param.color};margin-right:6px"></span>` +
               `${escape(param.seriesName)}</span><b>${formatCount(param.value ?? 0)}</b></div>`,
           );
-        const share = value.acted ? Math.round((sum / value.acted) * 100) : 0;
+        const share = whole.count ? Math.round((sumAt(index) / whole.count) * 100) : 0;
         return (
           `<div style="opacity:.7;margin-bottom:4px">${escape(spans[index]?.full ?? '')}</div>` +
-          `${rows.join('')}<div style="opacity:.7;margin-top:4px">${share}% of first actions</div>`
+          `${lines.join('')}<div style="opacity:.7;margin-top:4px">${share}% of ${whole.noun}</div>`
         );
       },
     },
     xAxis: { type: 'category', data: spans.map((span) => span.axis) },
     yAxis: { type: 'value', minInterval: 1 },
-    series: kinds.map((kind, index) => ({
-      name: FIRST_ACTION_LABELS[kind.kind],
+    series: rows.map((row, index) => ({
+      name: row.name,
       type: 'bar',
-      stack: 'first',
+      stack: 'spans',
       barMaxWidth: 44,
-      data: kind.firstByBucket,
-      itemStyle: { color: FIRST_ACTION_COLOURS[kind.kind] },
+      data: row.counts,
+      itemStyle: { color: row.colour },
       emphasis: { focus: 'series' },
       label:
-        index === kinds.length - 1
+        index === rows.length - 1
           ? {
               show: true,
               position: 'top',
               fontFamily: CHART_FONT_MONO,
               fontSize: 10,
               color: ink.ink2,
-              formatter: ({ dataIndex }: { dataIndex: number }) => {
-                const sum = kinds.reduce(
-                  (total, one) => total + (one.firstByBucket[dataIndex] ?? 0),
-                  0,
-                );
-                return sum ? formatCount(sum, true) : '';
-              },
+              formatter: ({ dataIndex }: { dataIndex: number }) =>
+                sumAt(dataIndex) ? formatCount(sumAt(dataIndex), true) : '',
             }
           : undefined,
     })),
+  };
+}
+
+/** How long after their first visit browsers did their first action, by what that action was. */
+export function firstActionChart(value: FirstAction, ink: ChartInk = readInk()): EChartsCoreOption {
+  return stackedSpans(
+    value.bucketEdges,
+    value.kinds.map((kind) => ({
+      name: FIRST_ACTION_LABELS[kind.kind],
+      colour: FIRST_ACTION_COLOURS[kind.kind],
+      counts: kind.firstByBucket,
+    })),
+    { count: value.acted, noun: 'first actions' },
+    ink,
+  );
+}
+
+const DROP_OFF_STAGE_COLOURS: Record<DropOffStage, string> = {
+  ONE_PAGE: SERIES_COLOURS[2],
+  BROWSED: SERIES_COLOURS[4],
+  PLAYED: SERIES_COLOURS[3],
+  SIGNED_UP: SERIES_COLOURS[0],
+  CREATED: SERIES_COLOURS[1],
+  PUBLISHED: SERIES_COLOURS[6],
+};
+
+/** How long the browsers that left were around, by the furthest each had got. */
+export function dropOffChart(value: DropOff, ink: ChartInk = readInk()): EChartsCoreOption {
+  return stackedSpans(
+    value.bucketEdges,
+    value.stages.map((stage) => ({
+      name: DROP_OFF_STAGE_LABELS[stage.stage],
+      colour: DROP_OFF_STAGE_COLOURS[stage.stage],
+      counts: stage.leftByBucket,
+    })),
+    { count: value.left, noun: 'those who left' },
+    ink,
+  );
+}
+
+/**
+ * Each stage as one bar split between the browsers that left there and those still around,
+ * labelled with the share that left. A stage nobody stopped at keeps its row, empty.
+ */
+export function dropOffStagesChart(value: DropOff, ink: ChartInk = readInk()): EChartsCoreOption {
+  const stages = [...value.stages].reverse();
+  const rate = (stage: DropOff['stages'][number]): string =>
+    stage.arrived ? `${Math.round((stage.left / stage.arrived) * 100)}%` : '';
+  const bar = (name: string, colour: string, data: number[]): object => ({
+    name,
+    type: 'bar',
+    stack: 'stage',
+    barMaxWidth: 22,
+    data,
+    itemStyle: { color: colour },
+  });
+  return {
+    grid: { left: 8, right: 96, top: 36, bottom: 4, containLabel: true },
+    legend: { top: 0, left: 0 },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter: (params: TooltipParam[]) => {
+        const stage = stages[params[0]?.dataIndex ?? 0];
+        return stage
+          ? `${escape(DROP_OFF_STAGE_LABELS[stage.stage])} and no further<br>` +
+              `<b>${formatCount(stage.left)}</b> of ${formatCount(stage.arrived)} gave up` +
+              (stage.arrived ? `, ${rate(stage)}` : '') +
+              (stage.medianSeconds === null
+                ? ''
+                : `<br>after ${spanEnd(stage.medianSeconds)} (median)`)
+          : '';
+      },
+    },
+    xAxis: { type: 'value', show: false },
+    yAxis: {
+      type: 'category',
+      data: stages.map((stage) => DROP_OFF_STAGE_LABELS[stage.stage]),
+      axisLine: { show: false },
+    },
+    series: [
+      bar(
+        'Gave up',
+        SERIES_COLOURS[2],
+        stages.map((stage) => stage.left),
+      ),
+      {
+        ...bar(
+          'Still around',
+          SERIES_COLOURS[3],
+          stages.map((stage) => stage.arrived - stage.left),
+        ),
+        label: {
+          show: true,
+          position: 'right',
+          fontFamily: CHART_FONT_MONO,
+          fontSize: 10,
+          color: ink.ink2,
+          formatter: ({ dataIndex }: { dataIndex: number }) => {
+            const stage = stages[dataIndex];
+            return stage?.arrived ? `${formatCount(stage.left, true)}  ${rate(stage)} gone` : '';
+          },
+        },
+      },
+    ],
   };
 }
 

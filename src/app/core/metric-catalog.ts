@@ -1,4 +1,4 @@
-import type { FirstActionKind } from './types';
+import type { DropOffStage, FirstActionKind } from './types';
 
 export type MetricUnit = 'count' | 'durationMs' | 'durationSeconds' | 'minutes' | 'percent';
 
@@ -68,6 +68,16 @@ export const FIRST_ACTION_LABELS: Record<FirstActionKind, string> = {
   PROJECT_CREATED: 'Created a project',
   COMMENT: 'Commented',
   LIKE: 'Liked a game',
+};
+
+/** The furthest a browser got, as the sentence that ends "and no further". */
+export const DROP_OFF_STAGE_LABELS: Record<DropOffStage, string> = {
+  ONE_PAGE: 'Saw one page',
+  BROWSED: 'Browsed',
+  PLAYED: 'Played a game',
+  SIGNED_UP: 'Signed up',
+  CREATED: 'Created a project',
+  PUBLISHED: 'Published a game',
 };
 
 export function metricLabel(metric: string): string {

@@ -157,6 +157,31 @@ export interface FirstAction {
   }[];
 }
 
+export type DropOffStage =
+  'ONE_PAGE' | 'BROWSED' | 'PLAYED' | 'SIGNED_UP' | 'CREATED' | 'PUBLISHED';
+
+export interface DropOff {
+  from: string;
+  to: string;
+  population: string;
+  /** Days without a sighting after which a browser has left. */
+  inactiveDays: number;
+  arrived: number;
+  left: number;
+  leftAfterOneVisit: number;
+  medianSeconds: number | null;
+  /** Seconds where one bucket ends and the next starts: one more bucket than edges. */
+  bucketEdges: number[];
+  stages: {
+    stage: DropOffStage;
+    arrived: number;
+    left: number;
+    medianSeconds: number | null;
+    leftByBucket: number[];
+  }[];
+  lastPages: { route: string; visitors: number }[];
+}
+
 export type GameSort = 'plays' | 'playtime_ms' | 'players' | 'mp_sessions';
 
 export interface GameStats {

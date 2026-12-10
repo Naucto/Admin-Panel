@@ -8,7 +8,14 @@ import {
 } from '@angular/core';
 
 import { combine } from '../../charts/derived';
-import { firstActionChart, retentionChart, trendChart } from '../../charts/options';
+import {
+  dropOffChart,
+  dropOffStagesChart,
+  firstActionChart,
+  rankedBars,
+  retentionChart,
+  trendChart,
+} from '../../charts/options';
 import { type ChartInk, SERIES_COLOURS } from '../../charts/palette';
 import { shapeOf, total } from '../../charts/series-data';
 import { AnalyticsApi } from '../../core/analytics.api';
@@ -26,6 +33,7 @@ import { ChartDirective } from '../../ui/chart.directive';
 import { PanelComponent } from '../../ui/panel.component';
 import { panelError, panelState } from '../../ui/panel-state';
 import { SegmentedComponent } from '../../ui/segmented.component';
+import { StatTileComponent } from '../../ui/stat-tile.component';
 
 const METRICS = [
   'visitors',
@@ -50,11 +58,20 @@ const DIMENSIONS = [
 ] as const;
 type Dimension = (typeof DIMENSIONS)[number];
 
+const share = (part: number, whole: number): number | null =>
+  whole > 0 ? Math.round((part / whole) * 100) : null;
+
 const SHARE_DIMENSIONS: readonly Dimension[] = ['device', 'browser', 'os', 'screen'];
 
 @Component({
   selector: 'nc-audience-page',
-  imports: [BreakdownViewComponent, ChartDirective, PanelComponent, SegmentedComponent],
+  imports: [
+    BreakdownViewComponent,
+    ChartDirective,
+    PanelComponent,
+    SegmentedComponent,
+    StatTileComponent,
+  ],
   templateUrl: './audience.page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -233,6 +250,63 @@ export default class AudiencePage {
   protected readonly retentionHeight = computed(() => {
     const rows = this.retention.value()?.cohorts.filter((cohort) => cohort.size > 0).length ?? 0;
     return Math.max(200, Math.min(640, 48 + rows * 30));
+  });
+
+  protected readonly dropOff = resource({
+    params: () => this.filters.range(),
+    loader: ({ params }) => this.api.dropOff(params),
+  });
+
+  protected readonly dropOffTiles = computed(() => {
+    const value = this.dropOff.value();
+    if (!value) {
+      return null;
+    }
+    const gone = share(value.left, value.arrived);
+    const oneVisit = share(value.leftAfterOneVisit, value.left);
+    return {
+      arrived: value.arrived,
+      arrivedDisplay: formatCount(value.arrived),
+      gone,
+      goneDisplay: gone === null ? '--' : `${gone}%`,
+      goneNote: `${formatCount(value.left)} not seen for ${value.inactiveDays} days or more`,
+      oneVisit,
+      oneVisitDisplay: oneVisit === null ? '--' : `${oneVisit}%`,
+      oneVisitNote: `${formatCount(value.leftAfterOneVisit)} left without coming back once`,
+      median: value.medianSeconds,
+      medianDisplay: value.medianSeconds === null ? '--' : formatDuration(value.medianSeconds),
+    };
+  });
+
+  /** Nobody arrived, or nobody has been away long enough to count as gone. */
+  protected readonly dropOffLeftState = computed(() =>
+    panelState(this.dropOff, (value) => value.left === 0),
+  );
+  protected readonly dropOffStagesState = computed(() =>
+    panelState(this.dropOff, (value) => value.arrived === 0),
+  );
+  protected readonly dropOffHint = computed(
+    () =>
+      `A browser has left once it has not been seen for ${this.dropOff.value()?.inactiveDays ?? 7} days.`,
+  );
+
+  protected readonly dropOffWhen = computed(() => {
+    const value = this.dropOff.value();
+    return value ? (ink: ChartInk) => dropOffChart(value, ink) : null;
+  });
+  protected readonly dropOffStages = computed(() => {
+    const value = this.dropOff.value();
+    return value ? (ink: ChartInk) => dropOffStagesChart(value, ink) : null;
+  });
+  protected readonly dropOffLastPages = computed(() => {
+    const pages = this.dropOff.value()?.lastPages;
+    return pages
+      ? rankedBars(
+          pages.map((page) => ({ label: page.route, value: page.visitors })),
+          'visitors',
+          SERIES_COLOURS[2],
+        )
+      : null;
   });
 
   protected readonly panelError = panelError;
